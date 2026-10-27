@@ -1,22 +1,22 @@
 // ============================================================================
 // ARCHIVO: src/components/ModalNuevoVoluntario.jsx
 // PROPÓSITO: El formulario (pantalla negra encima) para escribir el 
-// nombre y la frecuencia. Solo maneja los "inputs" del teclado.
+// nombre y la frecuencia. Ahora incluye la opción de intercalar turnos.
 // ============================================================================
 
 import { useState } from 'react';
 
-export default function ModalNuevoVoluntario({ cerrarModal, guardarVoluntario }) {
-  // Estos estados locales guardan temporalmente lo que el usuario está tecleando
+// 1. Agregamos 'voluntarios' a los parámetros para poder listar las opciones
+export default function ModalNuevoVoluntario({ cerrarModal, guardarVoluntario, voluntarios = [] }) {
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevaFrecuencia, setNuevaFrecuencia] = useState(1);
+  // 2. Nuevo estado para capturar el ID del voluntario con quien se intercalará
+  const [alternarConId, setAlternarConId] = useState('');
 
-  // Función puente entre el botón "Guardar" y la BD
   const manejarGuardar = async () => {
-    // Intenta guardarlo en la BD (llama al hook)
-    const exito = await guardarVoluntario(nuevoNombre, nuevaFrecuencia);
+    // 3. Enviamos el nuevo dato 'alternarConId' a la función de la base de datos
+    const exito = await guardarVoluntario(nuevoNombre, nuevaFrecuencia, alternarConId);
     
-    // Si la BD respondió "Ok", entonces ya podemos cerrar la ventana negra
     if (exito) {
       cerrarModal();
     }
@@ -32,24 +32,37 @@ export default function ModalNuevoVoluntario({ cerrarModal, guardarVoluntario })
           <label>Nombre:</label>
           <input 
             type="text" 
-            placeholder="Ej. Juan Pérez"
+            placeholder="Ej. Marcos Chavarria"
             value={nuevoNombre}
             onChange={(evento) => setNuevoNombre(evento.target.value)}
           />
         </div>
 
-        {/* Input de Selección (Dropdown) */}
+        {/* Input de Selección (Frecuencia) */}
         <div className="campo-formulario">
           <label>Frecuencia:</label>
           <select 
             value={nuevaFrecuencia} 
-            // Transformamos a Número porque por defecto HTML devuelve un String ('1' en vez de 1)
             onChange={(evento) => setNuevaFrecuencia(Number(evento.target.value))}
           >
             <option value={1}>Cada semana</option>
             <option value={2}>Cada dos semanas</option>
             <option value={3}>Cada tres semanas</option>
             <option value={4}>Mensual</option>
+          </select>
+        </div>
+
+        {/* 4. Nuevo Input de Selección (Intercalar Compañero) */}
+        <div className="campo-formulario">
+          <label>Intercalar turnos con (Opcional):</label>
+          <select 
+            value={alternarConId} 
+            onChange={(evento) => setAlternarConId(evento.target.value)}
+          >
+            <option value="">Nadie (Rotación normal)</option>
+            {voluntarios.map(v => (
+              <option key={v.id} value={v.id}>{v.nombre}</option>
+            ))}
           </select>
         </div>
 

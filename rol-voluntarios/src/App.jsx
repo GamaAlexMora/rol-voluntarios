@@ -27,7 +27,7 @@ function App() {
   const [cargandoSesion, setCargandoSesion] = useState(true);
 
   // Funciones y datos de nuestros Hooks
-  const { voluntarios, obtenerVoluntarios, agregarVoluntario, eliminarVoluntario } = useVoluntarios();
+  const { voluntarios, obtenerVoluntarios, agregarVoluntario, eliminarVoluntario, editarVoluntario } = useVoluntarios();
   const { rolesSemanales, obtenerRolesSemanales, generarYGuardarRol, guardarEdicionRol } = useRoles(voluntarios);
 
   // --- 1. MANEJO DE LA AUTENTICACIÓN ---
@@ -94,7 +94,8 @@ function App() {
         <GestionVoluntarios 
           voluntarios={voluntarios} 
           agregarVoluntario={agregarVoluntario} 
-          eliminarVoluntario={eliminarVoluntario} 
+          eliminarVoluntario={eliminarVoluntario}
+          editarVoluntario={editarVoluntario}
         />
       )}
 

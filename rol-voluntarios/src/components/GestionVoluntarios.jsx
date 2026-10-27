@@ -7,10 +7,20 @@
 
 import { useState } from 'react';
 import ModalNuevoVoluntario from './ModalNuevoVoluntario';
+import ModalEditarVoluntario from './ModalEditarVoluntario'; // <-- Importamos el nuevo modal de edición
 
-export default function GestionVoluntarios({ voluntarios, agregarVoluntario, eliminarVoluntario }) {
+// Recibimos editarVoluntario en los props
+export default function GestionVoluntarios({ voluntarios, agregarVoluntario, eliminarVoluntario, editarVoluntario }) {
   // Estado para controlar si la ventana de "Nuevo Voluntario" está abierta
   const [mostrarModal, setMostrarModal] = useState(false);
+  
+  // Nuevo estado para controlar qué voluntario se está editando (guarda el objeto completo o null)
+  const [voluntarioEnEdicion, setVoluntarioEnEdicion] = useState(null);
+
+  // Crear una copia ordenada alfabéticamente respetando el idioma español
+  const voluntariosOrdenados = [...voluntarios].sort((a, b) => 
+    a.nombre.localeCompare(b.nombre)
+  );
 
   return (
     <div className="gestion-voluntarios-contenedor">
@@ -29,7 +39,8 @@ export default function GestionVoluntarios({ voluntarios, agregarVoluntario, eli
         
         {/* Lista Dinámica */}
         <div className="lista-voluntarios-contenedor">
-          {voluntarios.map((voluntario) => (
+          {/* Iteramos sobre la lista 'voluntariosOrdenados' */}
+          {voluntariosOrdenados.map((voluntario) => (
             <div key={voluntario.id} className="item-voluntario">
               
               {/* Información del voluntario */}
@@ -40,13 +51,25 @@ export default function GestionVoluntarios({ voluntarios, agregarVoluntario, eli
                 </span>
               </div>
               
-              {/* Botón Eliminar: Cambiado a un rojo "vino/elegante" (#9f1239) en lugar de rojo semáforo */}
-              <button 
-                onClick={() => eliminarVoluntario(voluntario.id)} 
-                className="btn-eliminar"
-              >
-                Eliminar
-              </button>
+              {/* Contenedor para alinear los botones de acción (Editar y Eliminar) */}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                
+                {/* Botón Editar */}
+                <button 
+                  onClick={() => setVoluntarioEnEdicion(voluntario)} 
+                  style={{ backgroundColor: '#0284c7', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', padding: '6px 12px' }}
+                >
+                  Editar
+                </button>
+
+                {/* Botón Eliminar: Cambiado a un rojo "vino/elegante" (#9f1239) en lugar de rojo semáforo */}
+                <button 
+                  onClick={() => eliminarVoluntario(voluntario.id)} 
+                  className="btn-eliminar"
+                >
+                  Eliminar
+                </button>
+              </div>
               
             </div>
           ))}
@@ -55,11 +78,22 @@ export default function GestionVoluntarios({ voluntarios, agregarVoluntario, eli
         </div>
       </div>
 
-      {/* Renderizado condicional del modal */}
+      {/* Renderizado condicional del modal de Nuevo Voluntario */}
       {mostrarModal && (
         <ModalNuevoVoluntario 
           cerrarModal={() => setMostrarModal(false)}
           guardarVoluntario={agregarVoluntario}
+          voluntarios={voluntarios}
+        />
+      )}
+
+      {/* Renderizado condicional del modal de Edición */}
+      {voluntarioEnEdicion && (
+        <ModalEditarVoluntario 
+          voluntario={voluntarioEnEdicion}
+          voluntarios={voluntarios}
+          cerrarModal={() => setVoluntarioEnEdicion(null)}
+          guardarEdicion={editarVoluntario}
         />
       )}
     </div>

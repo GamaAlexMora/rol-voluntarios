@@ -1,7 +1,8 @@
 // ============================================================================
 // ARCHIVO: src/hooks/useRoles.js
 // PROPÓSITO: "Custom Hook" exclusivo para la tabla 'roles_semanales'.
-// Maneja la generación matemática de turnos y las actualizaciones manuales.
+// Maneja la generación matemática de turnos, el balanceo inteligente de cargas,
+// la rotación de pares vinculados y las actualizaciones manuales del calendario.
 // ============================================================================
 
 import { useState, useCallback } from 'react';
@@ -32,7 +33,7 @@ export function useRoles(voluntarios) {
     }
   }, []);
 
-  // --- GENERAR UN NUEVO ROL MENSUAL ---
+  // --- GENERAR UN NUEVO ROL MENSUAL BALANCEADO ---
   const generarYGuardarRol = async (mesSeleccionado, anioSeleccionado) => {
     // 1. Verificación: No podemos calcular turnos si no hay nadie registrado
     if (voluntarios.length === 0) {
@@ -43,32 +44,79 @@ export function useRoles(voluntarios) {
     // Calculamos qué días caen miércoles en este mes
     const fechasDelMes = obtenerMiercolesDelMes(mesSeleccionado, anioSeleccionado);
     const nuevosRoles = [];
+    
+    // 2. Diccionario temporal para organizar los voluntarios por fecha antes de guardar
+    const rolesPorFecha = {};
+    fechasDelMes.forEach(fecha => rolesPorFecha[fecha] = []);
 
-    // 2. Lógica matemática de turnos
-    for (let i = 0; i < fechasDelMes.length; i++) {
-      const fechaActual = fechasDelMes[i];
-      const dateObj = new Date(fechaActual);
-      const inicioAnio = new Date(dateObj.getFullYear(), 0, 1);
+    // 3. Separar voluntarios vinculados (intercalados) de los normales (balanceables)
+    // Extraemos los que tienen configurado un compañero para rotar
+    const vinculados = voluntarios.filter(v => v.alternar_con_id);
+    const idsCompaneros = vinculados.map(v => v.alternar_con_id);
+    // El resto son voluntarios normales que requieren el algoritmo de balanceo
+    const normales = voluntarios.filter(v => !v.alternar_con_id && !idsCompaneros.includes(v.id));
+
+    // 4. Procesar Pares Vinculados (Rotación uno a uno por semana del mes)
+    vinculados.forEach(volA => {
+      const volB = voluntarios.find(v => String(v.id) === String(volA.alternar_con_id));
+      if (volB) {
+        fechasDelMes.forEach((fecha, indexMes) => {
+          const simplificadoA = { id: volA.id, nombre: volA.nombre };
+          const simplificadoB = { id: volB.id, nombre: volB.nombre };
+          
+          // El Voluntario A se asigna en semanas pares del mes (0, 2, 4) y el B en impares (1, 3)
+          if (indexMes % 2 === 0) {
+            rolesPorFecha[fecha].push(simplificadoA);
+          } else {
+            rolesPorFecha[fecha].push(simplificadoB);
+          }
+        });
+      }
+    });
+
+    // 5. Procesar Resto con Balanceo (Basado en la semana del año)
+    const asignarConBalanceo = (frecuenciaTarget) => {
+      // Agrupamos a los voluntarios que comparten la misma frecuencia (ej. todos los quincenales)
+      const grupo = normales.filter(v => v.frecuencia === frecuenciaTarget);
       
-      // Calculamos qué número de semana del año es (para respetar el ciclo de los que van cada 2, 3 o 4 semanas)
-      const diasTranscurridos = Math.floor((dateObj - inicioAnio) / (24 * 60 * 60 * 1000));
-      const numeroSemanaAnio = Math.ceil((diasTranscurridos + inicioAnio.getDay() + 1) / 7);
+      grupo.forEach((voluntario, indexGrupo) => {
+        // El "offset" distribuye matemáticamente la carga dentro del grupo
+        // Si hay 4 quincenales, sus offsets serán: 0, 1, 0, 1 (repartiéndolos en semanas distintas)
+        const offset = indexGrupo % frecuenciaTarget; 
+        const simplificado = { id: voluntario.id, nombre: voluntario.nombre };
 
-      // Filtramos quién "toca" esta semana usando la operación Módulo (%)
-      const asignados = voluntarios.filter((v) => (numeroSemanaAnio - 1) % v.frecuencia === 0);
-      
-      // Simplificamos los datos para no guardar info basura en la BD
-      const voluntariosSimplificados = asignados.map(v => ({ id: v.id, nombre: v.nombre }));
+        fechasDelMes.forEach((fecha) => {
+          const dateObj = new Date(fecha);
+          const inicioAnio = new Date(dateObj.getFullYear(), 0, 1);
+          
+          // Calculamos el número de semana del año para no romper la rotación al cambiar de mes
+          const diasTranscurridos = Math.floor((dateObj - inicioAnio) / (24 * 60 * 60 * 1000));
+          const numeroSemanaAnio = Math.ceil((diasTranscurridos + inicioAnio.getDay() + 1) / 7);
 
-      // Preparamos el "paquete" de datos de este miércoles
-      nuevosRoles.push({
-        fecha_miercoles: fechaActual,
-        voluntarios_asignados: voluntariosSimplificados
+          // Si el ciclo anual de la semana coincide con el offset asignado, al voluntario le toca turno
+          if ((numeroSemanaAnio % frecuenciaTarget) === offset) {
+            rolesPorFecha[fecha].push(simplificado);
+          }
+        });
       });
-    }
+    };
+
+    // Ejecutamos el balanceo de cargas para cada tipo de frecuencia
+    asignarConBalanceo(1); // Semanales
+    asignarConBalanceo(2); // Quincenales
+    asignarConBalanceo(3); // Cada 3 semanas
+    asignarConBalanceo(4); // Mensuales
+
+    // 6. Empaquetar datos limpios para coincidir con la estructura JSON de la base de datos
+    fechasDelMes.forEach(fecha => {
+      nuevosRoles.push({
+        fecha_miercoles: fecha,
+        voluntarios_asignados: rolesPorFecha[fecha]
+      });
+    });
 
     try {
-      // 3. Borrar historial viejo del mes actual para no duplicar datos
+      // 7. Borrar historial viejo del mes actual para evitar duplicación de datos
       const primerDiaStr = new Date(anioSeleccionado, mesSeleccionado, 1).toISOString().split('T')[0];
       const ultimoDiaStr = new Date(anioSeleccionado, mesSeleccionado + 1, 0).toISOString().split('T')[0];
       
@@ -78,12 +126,12 @@ export function useRoles(voluntarios) {
         .gte('fecha_miercoles', primerDiaStr)
         .lte('fecha_miercoles', ultimoDiaStr);
       
-      // 4. Insertar los nuevos datos calculados
+      // 8. Insertar los nuevos datos calculados en bloque
       const { error } = await supabase.from('roles_semanales').insert(nuevosRoles);
       if (error) throw error;
       
       alert(`Rol generado para el mes seleccionado.`);
-      obtenerRolesSemanales(); // Recargamos para mostrar lo nuevo
+      obtenerRolesSemanales(); // Recargamos para mostrar lo nuevo en la interfaz
       return true;
 
     } catch (error) {
@@ -96,7 +144,7 @@ export function useRoles(voluntarios) {
   // --- ACTUALIZAR UN MIÉRCOLES MANUALMENTE ---
   const guardarEdicionRol = async (rolEnEdicion) => {
     try {
-      // Actualiza SOLO la lista de asignados del día que estamos editando
+      // Actualiza SOLO la lista de asignados del día que estamos editando en el modal
       const { error } = await supabase
         .from('roles_semanales')
         .update({ voluntarios_asignados: rolEnEdicion.voluntarios_asignados })

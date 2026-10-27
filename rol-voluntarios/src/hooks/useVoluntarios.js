@@ -17,7 +17,7 @@ export function useVoluntarios() {
   const obtenerVoluntarios = useCallback(async () => {
     try {
       // Petición SELECT: Trae todos los registros de la tabla 'voluntarios'
-      const { data, error } = await supabase.from('voluntarios').select('*');
+      const { data, error } = await supabase.from('voluntarios').select('*').order('nombre', { ascending: true });
       if (error) {
         console.error("Error al traer datos:", error);
         return;
@@ -30,14 +30,18 @@ export function useVoluntarios() {
   }, []);
 
   // --- AGREGAR UN VOLUNTARIO ---
-  const agregarVoluntario = async (nombre, frecuencia) => {
+  const agregarVoluntario = async (nombre, frecuencia, alternar_con_id = null) => {
     // 1. Validación básica de seguridad (que no envíen texto vacío)
     if (nombre.trim() === '') {
       alert("Ingresa un nombre");
       return false; // Retornamos false para avisar a la interfaz que hubo un error
     }
 
-    const nuevoRegistro = { nombre, frecuencia };
+    const nuevoRegistro = { 
+      nombre, 
+      frecuencia,
+      alternar_con_id: alternar_con_id ? parseInt(alternar_con_id) : null
+    };
 
     try {
       // Petición INSERT: Agrega el registro y pide que le devuelvan el objeto creado (.select())
@@ -77,6 +81,37 @@ export function useVoluntarios() {
     }
   };
 
+  // --- EDITAR UN VOLUNTARIO ---
+  const editarVoluntario = async (id, nombre, frecuencia, alternar_con_id = null) => {
+    if (nombre.trim() === '') return false;
+
+    const datosActualizados = { 
+      nombre, 
+      frecuencia,
+      alternar_con_id: alternar_con_id ? parseInt(alternar_con_id) : null
+    };
+
+    try {
+      const { error } = await supabase
+        .from('voluntarios')
+        .update(datosActualizados)
+        .eq('id', id);
+      
+      if (error) {
+        console.error("Error al actualizar:", error);
+        alert("Hubo un error en la base de datos");
+        return false;
+      }
+      
+      // Actualizamos la lista local reemplazando los datos del voluntario modificado
+      setVoluntarios((prev) => prev.map(v => String(v.id) === String(id) ? { ...v, ...datosActualizados } : v));
+      return true;
+    } catch (error) {
+      console.error("Error inesperado:", error);
+      return false;
+    }
+  };
+
   // Retornamos las variables y funciones para que App.jsx pueda usarlas
-  return { voluntarios, obtenerVoluntarios, agregarVoluntario, eliminarVoluntario };
+  return { voluntarios, obtenerVoluntarios, agregarVoluntario, eliminarVoluntario, editarVoluntario };
 }
