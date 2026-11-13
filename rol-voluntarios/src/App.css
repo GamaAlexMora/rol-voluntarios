@@ -390,9 +390,16 @@ h1, h2, h3, h4, h5, h6 {
   transition: all 0.2s ease;
 }
 
-.btn-primario:hover {
+.btn-primario:hover:not(:disabled) {
   background-color: #0d645d;
   transform: translateY(-1px);
+}
+
+.btn-primario:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 .tarjeta-rol .btn-secundario {

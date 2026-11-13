@@ -14,6 +14,16 @@ export default function CalendarioRoles({ voluntarios, rolesSemanales, generarYG
   const [mesSeleccionado, setMesSeleccionado] = useState(fechaHoy.getMonth());
   const [anioSeleccionado, setAnioSeleccionado] = useState(fechaHoy.getFullYear());
   const [rolEnEdicion, setRolEnEdicion] = useState(null);
+  const [descargandoFecha, setDescargandoFecha] = useState(null);
+
+  const manejarDescarga = async (rol) => {
+    setDescargandoFecha(rol.fecha_miercoles);
+    try {
+      await descargarRolComoImagen(rol);
+    } finally {
+      setDescargandoFecha(null);
+    }
+  };
 
   const manejarGenerar = async () => {
     const exito = await generarYGuardarRol(mesSeleccionado, anioSeleccionado);
@@ -87,8 +97,12 @@ export default function CalendarioRoles({ voluntarios, rolesSemanales, generarYG
                 Ver Detalles / Editar
               </button>
 
-              <button className="btn-primario btn-descarga" onClick={() => descargarRolComoImagen(rol)}>
-                Descargar Imagen 📸
+              <button 
+                className="btn-primario btn-descarga" 
+                onClick={() => manejarDescarga(rol)}
+                disabled={descargandoFecha === rol.fecha_miercoles}
+              >
+                {descargandoFecha === rol.fecha_miercoles ? 'Generando... ⏳' : 'Descargar Imagen 📸'}
               </button>
 
             </div>
