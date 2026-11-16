@@ -10,9 +10,52 @@
 // 4. Integra Web Share API para guardar directamente en Fotos o compartir por WhatsApp.
 // ============================================================================
 
+/**
+ * Función auxiliar para realizar la descarga directa mediante un enlace temporal <a>.
+ */
+const descargarDirectamente = (blob, nombreArchivo) => {
+  const urlTemporal = URL.createObjectURL(blob);
+  const enlaceDescarga = document.createElement('a');
+  enlaceDescarga.href = urlTemporal;
+  enlaceDescarga.download = nombreArchivo;
+  document.body.appendChild(enlaceDescarga);
+  enlaceDescarga.click();
+
+  setTimeout(() => {
+    if (document.body.contains(enlaceDescarga)) {
+      document.body.removeChild(enlaceDescarga);
+    }
+    URL.revokeObjectURL(urlTemporal);
+  }, 1000);
+};
+
+/**
+ * Detecta con alta confiabilidad si el navegador actual está en un dispositivo
+ * móvil (smartphone / tablet) o en una computadora de escritorio.
+ */
+const esDispositivoMovil = () => {
+  // 1. Client Hints (Chromium moderno)
+  if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
+    return navigator.userAgentData.mobile;
+  }
+  // 2. Expresión regular estándar para dispositivos móviles
+  const ua = navigator.userAgent || '';
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+    return true;
+  }
+  // 3. iPads modernos con iPadOS (reportan Macintosh pero tienen pantalla táctil multitouch)
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) {
+    return true;
+  }
+  // 4. Validación complementaria: pantalla táctil primaria y ancho menor a desktop
+  const tieneTouch = 'ontouchstart' in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+  const pantallaChica = window.innerWidth <= 1024;
+  return Boolean(tieneTouch && pantallaChica);
+};
+
 export const descargarRolComoImagen = async (rol) => {
   try {
-    // 1. Preparar la fecha y título (Ej: "Voluntarias 14 OCTUBRE")
+    // 1. Preparar la fecha y título (Ej: "Voluntarios 14 OCTUBRE")
     const fecha = new Date(rol.fecha_miercoles + 'T12:00:00');
     const dia = fecha.getDate();
     const meses = [
@@ -20,7 +63,7 @@ export const descargarRolComoImagen = async (rol) => {
       'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
     ];
     const mes = meses[fecha.getMonth()];
-    const tituloText = `Voluntarias ${dia} ${mes}`;
+    const tituloText = `Voluntarios ${dia} ${mes}`;
     const nombreArchivo = `Rol_${dia}_${mes}.jpg`;
 
     // 2. Lista de voluntarios asignados
@@ -120,41 +163,40 @@ export const descargarRolComoImagen = async (rol) => {
       );
     });
 
-    const archivoImagen = new File([blob], nombreArchivo, { type: 'image/jpeg' });
+    // 9. Comportamiento diferenciado: Escritorio vs Dispositivo Móvil
+    const esMovil = esDispositivoMovil();
 
-    // 9. Compartir o Descargar según soporte del dispositivo
+    if (!esMovil) {
+      // EN COMPUTADORAS / ESCRITORIO:
+      // Descarga directa automática al disco duro, evitando menús nativos de compartir
+      descargarDirectamente(blob, nombreArchivo);
+      return;
+    }
+
+    // EN DISPOSITIVOS MÓVILES (Smartphones / Tablets):
+    // Activa la Web Share API para facilitar el envío a WhatsApp, Fotos, etc.
+    const archivoImagen = new File([blob], nombreArchivo, { type: 'image/jpeg' });
     let compartido = false;
+
     if (navigator.canShare && navigator.canShare({ files: [archivoImagen] })) {
       try {
         await navigator.share({
           files: [archivoImagen],
           title: tituloText,
-          text: `Rol de voluntarias: ${tituloText}`,
+          text: `Rol de voluntarios: ${tituloText}`,
         });
         compartido = true;
       } catch (shareError) {
         if (shareError.name === 'AbortError') {
-          return; // El usuario canceló la ventana nativa
+          return; // El usuario canceló la hoja de compartir
         }
-        console.warn('Fallo en navigator.share, procediendo con descarga tradicional:', shareError);
+        console.warn('Fallo en navigator.share en móvil, procediendo con descarga tradicional:', shareError);
       }
     }
 
-    // Si no se compartió por Web Share API o estamos en PC, descargar archivo
+    // Fallback en móviles si no se compartió o no está disponible
     if (!compartido) {
-      const urlTemporal = URL.createObjectURL(blob);
-      const enlaceDescarga = document.createElement('a');
-      enlaceDescarga.href = urlTemporal;
-      enlaceDescarga.download = nombreArchivo;
-      document.body.appendChild(enlaceDescarga);
-      enlaceDescarga.click();
-
-      setTimeout(() => {
-        if (document.body.contains(enlaceDescarga)) {
-          document.body.removeChild(enlaceDescarga);
-        }
-        URL.revokeObjectURL(urlTemporal);
-      }, 1000);
+      descargarDirectamente(blob, nombreArchivo);
     }
   } catch (error) {
     console.error('Error generando la imagen del rol:', error);
